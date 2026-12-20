@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ModelPulse — AI Runtime Monitor for Windows</title>
+  <meta name="description" content="A native Windows overlay and tray agent for monitoring Ollama and llama.cpp telemetry without sacrificing local AI resources.">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="../src/ModelPulse.UI/Resources/app_icon.png">
+  <meta property="og:title" content="ModelPulse">
+  <meta property="og:description" content="Keep your local AI models visible and keep your machine fast.">
+  <meta property="og:image" content="../social-preview.png">
+  <style>
+    :root {
+      --bg: #07111f;
+      --panel: #0d1a2b;
+      --panel-2: #102238;
+      --line: rgba(154, 196, 227, .14);
+      --text: #edf7ff;
+      --muted: #9fb2c3;
+      --cyan: #35d7f5;
+      --blue: #5a96ff;
+      --green: #56d79b;
+      --shadow: 0 24px 80px rgba(0, 0, 0, .38);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 78% 12%, rgba(45, 178, 224, .12), transparent 24rem),
+        radial-gradient(circle at 12% 42%, rgba(74, 118, 211, .09), transparent 26rem),
+        var(--bg);
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: "Cascadia Code", Consolas, monospace; }
+    .container { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+
+    nav {
+      height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 760; letter-spacing: -.02em; }
+    .brand img { width: 36px; height: 36px; border-radius: 9px; }
+    .nav-links { display: flex; align-items: center; gap: 26px; color: var(--muted); font-size: 14px; }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      padding: 9px 14px;
+      border: 1px solid rgba(53, 215, 245, .32);
+      border-radius: 9px;
+      color: var(--text) !important;
+      background: rgba(53, 215, 245, .06);
+    }
+
+    .hero {
+      min-height: 650px;
+      display: grid;
+      grid-template-columns: 1fr 1.08fr;
+      align-items: center;
+      gap: 56px;
+      padding: 70px 0 82px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      color: var(--cyan);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 18px var(--cyan);
+    }
+    h1 {
+      margin: 0;
+      max-width: 620px;
+      font-size: clamp(52px, 7vw, 82px);
+      line-height: .96;
+      letter-spacing: -.065em;
+    }
+    h1 span {
+      display: block;
+      margin-top: 14px;
+      color: var(--cyan);
+      font-size: .54em;
+      line-height: 1.08;
+      letter-spacing: -.035em;
+    }
+    .hero-copy {
+      max-width: 590px;
+      margin: 24px 0 30px;
+      color: var(--muted);
+      font-size: 18px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .button {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-weight: 720;
+      font-size: 14px;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .button:hover { transform: translateY(-2px); border-color: rgba(53, 215, 245, .55); }
+    .button.primary {
+      border-color: transparent;
+      color: #06121c;
+      background: linear-gradient(135deg, #6fe8fb, #38bfe2);
+      box-shadow: 0 12px 34px rgba(53, 215, 245, .16);
+    }
+    .button.secondary { background: rgba(255, 255, 255, .025); }
+
+    .preview {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transform: perspective(1200px) rotateY(-2deg);
+    }
+    .preview::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: linear-gradient(135deg, rgba(53, 215, 245, .07), transparent 34%);
+    }
+    .preview img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+
+    .proof {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-block: 1px solid var(--line);
+    }
+    .proof-item {
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 20px 34px;
+      border-right: 1px solid var(--line);
+    }
+    .proof-item:last-child { border-right: 0; }
+    .proof-item strong { font-size: 23px; letter-spacing: -.03em; }
+    .proof-item span { color: var(--muted); font-size: 13px; }
+
+    section { padding: 94px 0; }
+    .section-heading {
+      max-width: 700px;
+      margin-bottom: 38px;
+    }
+    .section-heading h2 {
+      margin: 0 0 12px;
+      font-size: clamp(36px, 5vw, 52px);
+      line-height: 1.05;
+      letter-spacing: -.045em;
+    }
+    .section-heading p { margin: 0; color: var(--muted); font-size: 17px; }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .feature {
+      min-height: 230px;
+      padding: 26px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(16, 34, 56, .92), rgba(10, 22, 38, .92));
+    }
+    .feature-icon {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 24px;
+      border: 1px solid rgba(53, 215, 245, .18);
+      border-radius: 10px;
+      color: var(--cyan);
+      background: rgba(53, 215, 245, .07);
+      font-size: 20px;
+    }
+    .feature h3 { margin: 0 0 8px; font-size: 18px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    .runtime-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(13, 26, 43, .74);
+    }
+    .runtime-info { padding: 42px; }
+    .runtime-info h2 {
+      margin: 0 0 14px;
+      font-size: 42px;
+      line-height: 1.08;
+      letter-spacing: -.045em;
+    }
+    .runtime-info p { margin: 0 0 24px; color: var(--muted); }
+    .runtime-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .runtime-tags span {
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: #c7d7e5;
+      background: rgba(255, 255, 255, .025);
+      font-size: 12px;
+    }
+    .code-panel {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: 38px;
+      border-left: 1px solid var(--line);
+      background:
+        linear-gradient(rgba(53, 215, 245, .025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(53, 215, 245, .025) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    pre {
+      width: 100%;
+      margin: 0;
+      padding: 22px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: #bfcae5;
+      background: #091522;
+      font-size: 13px;
+      line-height: 1.85;
+    }
+    .cyan { color: var(--cyan); }
+    .green { color: var(--green); }
+
+    .cta {
+      margin: 20px 0 94px;
+      padding: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 30px;
+      border: 1px solid rgba(53, 215, 245, .18);
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(20, 48, 72, .94), rgba(10, 26, 43, .94));
+    }
+    .cta h2 { margin: 0 0 6px; font-size: 32px; letter-spacing: -.04em; }
+    .cta p { margin: 0; color: var(--muted); }
+
+    footer {
+      min-height: 84px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .footer-links { display: flex; gap: 20px; }
+    .footer-links a:hover { color: var(--cyan); }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; min-height: auto; padding-top: 56px; }
+      .hero-copy { max-width: 650px; }
+      .preview { max-width: 660px; }
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+      .runtime-strip { grid-template-columns: 1fr; }
+      .code-panel { border-left: 0; border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 620px) {
+      .container { width: min(100% - 28px, 1120px); }
+      nav { height: 68px; }
+      .nav-links a:not(.nav-cta) { display: none; }
+      .hero { gap: 38px; padding: 48px 0 58px; }
+      h1 { font-size: 48px; }
+      .hero-copy { font-size: 16px; }
+      .proof { grid-template-columns: 1fr; }
+      .proof-item { min-height: 86px; border-right: 0; border-bottom: 1px solid var(--line); padding-inline: 18px; }
+      .proof-item:last-child { border-bottom: 0; }
+      section { padding: 68px 0; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .runtime-info, .code-panel { padding: 24px; }
+      .runtime-info h2 { font-size: 34px; }
+      .cta { align-items: flex-start; flex-direction: column; padding: 28px; margin-bottom: 68px; }
+      footer { padding: 24px 0; align-items: flex-start; flex-direction: column; gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="container">
+    <nav aria-label="Main navigation">
+      <a class="brand" href="#" aria-label="ModelPulse home">
+        <img src="../src/ModelPulse.UI/Resources/app_icon.png" alt="">
+        <span>ModelPulse</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="../USER_GUIDE.md">Guide</a>
+        <a href="https://github.com/vijaytank/ModelPulse" class="nav-cta">View on GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <div class="container hero">
+      <div>
+        <div class="eyebrow">Always-on telemetry</div>
+        <h1>ModelPulse<span>Keep models visible.<br>Keep machines fast.</span></h1>
+        <p class="hero-copy">A native Windows overlay and tray agent that puts live CPU, GPU, VRAM, runtime, and token throughput data where local AI developers need it.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/vijaytank/ModelPulse/releases">Get ModelPulse ↗</a>
+          <a class="button secondary" href="../README.md">Read the README</a>
+        </div>
+      </div>
+      <div class="preview" aria-label="ModelPulse product preview">
+        <img src="../social-preview.png" alt="ModelPulse monitoring overlay showing GPU, VRAM, RAM, model throughput, and Ollama plus llama.cpp support">
+      </div>
+    </div>
+
+    <div class="container proof" aria-label="Product highlights">
+      <div class="proof-item"><strong>&lt; 0.1% idle CPU</strong><span>Designed to stay out of your way</span></div>
+      <div class="proof-item"><strong>&lt; 15 MB managed RAM</strong><span>Telemetry without telemetry-sized overhead</span></div>
+      <div class="proof-item"><strong>100% local</strong><span>No cloud sync or telemetry uploads</span></div>
+    </div>
+
+    <section class="container" id="features">
+      <div class="section-heading">
+        <div class="eyebrow">One glance, complete signal</div>
+        <h2>Monitor without context-switching.</h2>
+        <p>ModelPulse watches the hardware and runtimes behind local inference, then surfaces only what matters.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true">◉</div>
+          <h3>Live system telemetry</h3>
+          <p>Track CPU, system RAM, GPU utilization, and VRAM use from one lightweight overlay.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true">⌁</div>
+          <h3>Model runtime detail</h3>
+          <p>See loaded model names, VRAM footprint, context length, unload timing, and runtime status.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true">↗</div>
+          <h3>Token throughput</h3>
+          <p>Follow prompt and generation throughput as your local inference workload runs.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true">◎</div>
+          <h3>Compact or expanded</h3>
+          <p>Pin a minimal overlay at the edge or open the full panel for deeper model and session detail.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true">△</div>
+          <h3>Adaptive polling</h3>
+          <p>Query more often during active inference and back off while idle or when runtimes are unreachable.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true">!</div>
+          <h3>Useful alerts</h3>
+          <p>Get memory pressure and runtime disconnect warnings with configurable cooldowns.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="container">
+      <div class="runtime-strip">
+        <div class="runtime-info">
+          <div class="eyebrow">Built for local runtimes</div>
+          <h2>Ollama and llama.cpp, in one view.</h2>
+          <p>Separate runtime streams stay readable while Ollama and llama.cpp run side by side. No wrappers, no cloud dependency, no fake values.</p>
+          <div class="runtime-tags">
+            <span>Ollama</span>
+            <span>llama.cpp</span>
+            <span>NVIDIA NVML</span>
+            <span>AMD / Intel DXGI</span>
+            <span>Windows 10 / 11</span>
+          </div>
+        </div>
+        <div class="code-panel">
+          <pre><span class="cyan">ollama</span> ────────────────▶ ModelPulse
+<span class="cyan">llama.cpp</span> ─────────────▶  Collector
+                         │
+                         ├─ System health
+                         ├─ <span class="green">Runtime state</span>
+                         ├─ Token throughput
+                         └─ Memory alerts</pre>
+        </div>
+      </div>
+    </section>
+
+    <div class="container cta">
+      <div>
+        <h2>Build it and run it locally.</h2>
+        <p>Windows 10/11 · .NET 10 · MIT licensed</p>
+      </div>
+      <a class="button primary" href="https://github.com/vijaytank/ModelPulse">Explore the source ↗</a>
+    </div>
+  </main>
+
+  <footer class="container">
+    <span>© 2026 Vijay Tank · ModelPulse</span>
+    <div class="footer-links">
+      <a href="../README.md">README</a>
+      <a href="../USER_GUIDE.md">User guide</a>
+      <a href="../CONTRIBUTING.md">Contributing</a>
+    </div>
+  </footer>
+</body>
+</html>
